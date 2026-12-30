@@ -30,6 +30,30 @@ python jarvis.py "sub-rede 192.168.0.22"
 
 Tarefas, metas e memoria ficam salvas em `dados.json` (criado ao usar, fora do Git).
 
+## Conversa por voz com duas palmas
+
+`palmas.py` acorda o [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) quando
+voce bate duas palmas. Precisa do OpenJarvis ja instalado, com os extras de voz
+(`speech` e `voice`), e roda com o Python dele:
+
+```bash
+# Linux, Mac ou WSL
+~/.openjarvis/.venv/bin/python palmas.py --testar
+~/.openjarvis/.venv/bin/python palmas.py
+```
+
+```powershell
+# Windows (PowerShell)
+& "$env:LOCALAPPDATA\OpenJarvis\src\.venv\Scripts\python.exe" palmas.py --testar
+& "$env:LOCALAPPDATA\OpenJarvis\src\.venv\Scripts\python.exe" palmas.py
+```
+
+- Comece pelo `--testar`: ele mostra o que o microfone ouve, sem conversar.
+- Bip agudo: pode falar. Bip grave: voltou a dormir.
+- Depois da resposta ele continua ouvindo; para dormir, fique em silencio ou diga "tchau".
+- Se nao reconhece as palmas, use `--volume-minimo 0.03`. Se acorda a toa, use `0.1`.
+- O filtro de ruido do microfone pode apagar as palmas; desligue se nada aparecer no teste.
+
 ## Testes
 
 ```bash
