@@ -1,0 +1,23 @@
+{
+  "cidade": "",
+  "noticias": "https://g1.globo.com/rss/g1/",
+  "programas": {
+    "spotify": "spotify:",
+    "youtube": "https://www.youtube.com",
+    "whatsapp": "https://web.whatsapp.com"
+  },
+  "rotinas": {
+    "bom dia": {
+      "horario": "",
+      "passos": ["falar: Bom dia, João!", "data", "clima", "notícias", "tarefas", "abrir spotify"]
+    },
+    "modo estudos": {
+      "horario": "",
+      "passos": ["falar: Modo estudos ligado.", "tarefas", "abrir spotify"]
+    },
+    "boa noite": {
+      "horario": "",
+      "passos": ["tarefas", "falar: Boa noite, João. Até amanhã."]
+    }
+  }
+}

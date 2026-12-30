@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Acorda o OpenJarvis com duas palmas.
+"""Acorda o OpenJarvis com duas palmas ou chamando "Jarvis".
 
 Abre a conversa por voz do proprio OpenJarvis (`jarvis chat --voice`), mas troca
-o "aperte Enter para falar" por "bata duas palmas". Tudo roda neste computador:
-o som do microfone e analisado na memoria e nao e gravado nem enviado.
+o "aperte Enter para falar" por duas palmas ou pelo nome. Rotinas e comandos
+simples (comandos.py) respondem na hora; o resto vai para o modelo local.
+O som do microfone e analisado neste computador e nunca e enviado.
 
 Precisa rodar com o Python do OpenJarvis (o README mostra o comando):
-    python palmas.py            # dorme ate ouvir duas palmas, ai conversa
+    python palmas.py            # dorme ate ser chamado, ai conversa
     python palmas.py --testar   # so mostra o que o microfone ouve, sem conversar
 """
 from __future__ import annotations
@@ -14,18 +15,22 @@ from __future__ import annotations
 import argparse
 import io
 import sys
-import unicodedata
 import wave
 from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
 
+from barra import Barra
+from comandos import Comandos, normalizar
+
 TAXA = 16000            # amostras por segundo, a mesma do OpenJarvis
 BLOCO = 160             # 10 ms por bloco
 BLOCO_S = BLOCO / TAXA
 
 DESPEDIDAS = {"tchau", "ate logo", "pode dormir", "vai dormir", "dormir", "obrigado tchau"}
+NOMES = {"jarvis", "jarves", "jarviz", "djarvis"}  # como o Whisper costuma escrever
+SAUDACOES = {"oi", "ei", "ola", "hey", "e", "ai", "ok"}
 
 
 # ---------- deteccao das palmas ----------
@@ -167,6 +172,89 @@ class DetectorPalmas:
         return True
 
 
+# ---------- chamado pelo nome ----------
+
+class SeparadorDeFala:
+    """Junta os blocos de uma frase curta, para conferir se tem o nome nela.
+
+    Conversa longa, TV ou musica passam do limite e sao descartadas sem transcrever.
+    """
+
+    NIVEL_MINIMO = 0.015  # o mesmo limiar de silencio do OpenJarvis
+    PAUSA = 50            # blocos de silencio que encerram a frase: 0,5 s
+    MINIMO, MAXIMO = 30, 800  # duracao da frase com som: de 0,3 s a 8 s
+
+    def __init__(self) -> None:
+        self.ruido = 0.005
+        self._antes: deque[np.ndarray] = deque(maxlen=30)
+        self._frase: list[np.ndarray] = []
+        self._niveis: list[float] = []
+        self._com_som = self._quieto = 0
+
+    def processar(self, bloco: np.ndarray) -> np.ndarray | None:
+        nivel = float(np.sqrt(np.mean(np.square(bloco, dtype=np.float64))))
+        som = nivel > max(self.NIVEL_MINIMO, self.ruido * 3)
+        if not self._frase:
+            self._antes.append(bloco)
+            if som:
+                self._frase = list(self._antes)
+                self._niveis, self._com_som, self._quieto = [nivel], 1, 0
+            else:
+                self.ruido += (nivel - self.ruido) * 0.02
+            return None
+
+        self._frase.append(bloco)
+        self._niveis.append(nivel)
+        self._com_som += som
+        self._quieto = 0 if som else self._quieto + 1
+        if len(self._niveis) > self.MAXIMO:
+            # Som que nao para: o trecho mais baixo dele vira o novo ruido de fundo.
+            self.ruido = float(np.percentile(self._niveis, 20))
+        elif self._quieto < self.PAUSA:
+            return None
+        frase = self._frase
+        self._frase = []
+        self._antes.clear()
+        completa = self._quieto >= self.PAUSA and self._com_som >= self.MINIMO
+        return np.concatenate(frase) if completa else None
+
+
+def pedido_apos_nome(texto: str) -> str | None:
+    """'Jarvis, abre o Spotify' -> 'abre o Spotify'; so 'Jarvis' -> ''; sem o nome -> None."""
+    palavras = texto.split()
+    limpas = [normalizar(p) for p in palavras]
+    onde = [i for i, p in enumerate(limpas) if p in NOMES]
+    if not onde:
+        return None
+    i = onde[0]
+    # O nome vale no comeco ("ei Jarvis, ...") ou no fim ("bom dia, Jarvis").
+    if all(p in SAUDACOES for p in limpas[:i]):
+        return " ".join(palavras[i + 1:])
+    if i == len(palavras) - 1:
+        return " ".join(palavras[:i]).rstrip(" ,")
+    return None
+
+
+def em_wav(amostras: np.ndarray) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as arq:
+        arq.setnchannels(1)
+        arq.setsampwidth(2)
+        arq.setframerate(TAXA)
+        arq.writeframes((np.clip(amostras, -1, 1) * 32767).astype(np.int16).tobytes())
+    return buf.getvalue()
+
+
+def transcrever(sessao, wav: bytes, dica: str | None = None) -> str:
+    ouvido = sessao.get_stt_backend()
+    if ouvido is None:
+        raise RuntimeError("o reconhecimento de voz (faster-whisper) nao esta instalado")
+    opcoes = {"language": sessao.get_stt_language() or "pt"}
+    if dica and getattr(ouvido, "supports_hotwords", False):
+        opcoes["hotwords"] = dica
+    return ouvido.transcribe(wav, format="wav", **opcoes).text.strip()
+
+
 # ---------- microfone ----------
 
 def blocos_microfone():
@@ -178,16 +266,24 @@ def blocos_microfone():
     ) as entrada:
         while True:
             dados, _ = entrada.read(BLOCO)
-            yield dados[:, 0]
+            yield dados[:, 0].copy()
 
 
-def esperar_palmas(ajustes: Ajustes) -> None:
-    detector = DetectorPalmas(ajustes)
+def esperar_chamado(ajustes: Ajustes, sessao, comandos: Comandos, pelo_nome: bool) -> str:
+    """Espera palmas, o nome ou a hora de uma rotina. Devolve o pedido, se ja veio junto."""
+    detector, separador = DetectorPalmas(ajustes), SeparadorDeFala()
     blocos = blocos_microfone()
     try:
-        for bloco in blocos:
+        for i, bloco in enumerate(blocos):
             if detector.processar(bloco):
-                return
+                return ""
+            if pelo_nome and (frase := separador.processar(bloco)) is not None:
+                pedido = pedido_apos_nome(transcrever(sessao, em_wav(frase), "Jarvis"))
+                if pedido is not None:
+                    return pedido
+            if i % 100 == 0 and (rotina := comandos.rotina_da_hora()):
+                return rotina
+        raise RuntimeError("o microfone parou de responder")
     finally:
         blocos.close()  # libera o microfone para a gravacao da fala
 
@@ -204,12 +300,6 @@ def bip(agudo: bool = True) -> None:
 
 # ---------- conversa ----------
 
-def sem_acento(texto: str) -> str:
-    texto = unicodedata.normalize("NFKD", texto.lower())
-    limpo = "".join(c if c.isalnum() else " " for c in texto if not unicodedata.combining(c))
-    return " ".join(limpo.split())
-
-
 def tem_fala(wav: bytes, limiar: float) -> bool:
     """Falso se a gravacao e so silencio, em que o Whisper costuma inventar frases."""
     with wave.open(io.BytesIO(wav)) as arq:
@@ -221,14 +311,24 @@ def tem_fala(wav: bytes, limiar: float) -> bool:
     return bool((niveis > limiar).sum() * BLOCO_S >= 0.15)
 
 
-class EntradaPorPalmas:
-    """Substitui o `read_voice_input` do OpenJarvis."""
+class Conversa:
+    """Substitui o `read_voice_input` e o `speak` do OpenJarvis."""
 
-    def __init__(self, ajustes: Ajustes) -> None:
-        self.ajustes = ajustes
+    def __init__(self, ajustes: Ajustes, comandos: Comandos, falar, *,
+                 barra: Barra | None = None, pelo_nome: bool = True) -> None:
+        self.ajustes, self.comandos, self.pelo_nome = ajustes, comandos, pelo_nome
+        self._falar, self._barra = falar, barra
         self.acordado = False
 
-    def __call__(self, console, sessao):
+    def _mostrar(self, estado: str, texto: str = "") -> None:
+        if self._barra:
+            self._barra.mostrar(estado, texto)
+
+    def falar(self, texto, console, sessao=None) -> None:
+        self._mostrar("falando", texto)
+        self._falar(texto, console, sessao)
+
+    def ler(self, console, sessao):
         from openjarvis.cli._voice_chat import VOICE_EXIT
 
         try:
@@ -239,59 +339,79 @@ class EntradaPorPalmas:
             console.print(f"Problema no microfone ou na voz: {erro}", markup=False)
             return VOICE_EXIT
 
-    def _dormir(self) -> None:
-        self.acordado = False
-        bip(agudo=False)
-
     def _ouvir(self, console, sessao):
-        from openjarvis.cli._voice_chat import VOICE_EXIT
+        while True:
+            pedido = ""
+            if not self.acordado:
+                self._mostrar("dormindo")
+                como = "Bata duas palmas" + (" ou chame Jarvis" if self.pelo_nome else "")
+                console.print(f"Dormindo. {como} para acordar (Ctrl+C sai).")
+                pedido = esperar_chamado(self.ajustes, sessao, self.comandos, self.pelo_nome)
+                self.acordado = True
+            if not pedido:
+                pedido = self._gravar(console, sessao)
+            if not pedido or normalizar(pedido) in DESPEDIDAS:
+                self.acordado = False
+                bip(agudo=False)
+                continue
+
+            console.print(f"Voce: {pedido}", markup=False)
+            self._mostrar("pensando", pedido)
+            resposta = self.comandos.responder(pedido)
+            if resposta is None:
+                return pedido  # segue para o modelo de linguagem
+            console.print(f"Jarvis: {resposta}", markup=False)
+            self.falar(resposta, console, sessao)
+
+    def _gravar(self, console, sessao) -> str:
         from openjarvis.speech import voice_io
 
-        while True:
-            if not self.acordado:
-                console.print("Dormindo. Bata duas palmas para acordar (Ctrl+C sai).")
-                esperar_palmas(self.ajustes)
-                self.acordado = True
-                bip()
-
-            console.print("Ouvindo... pode falar.")
-            audio = voice_io.record_until_silence()
-            if not tem_fala(audio, voice_io._SILENCE_THRESHOLD):
-                self._dormir()
-                continue
-
-            ouvido = sessao.get_stt_backend()
-            if ouvido is None:
-                console.print("O reconhecimento de voz (faster-whisper) nao esta instalado.")
-                return VOICE_EXIT
-            idioma = sessao.get_stt_language() or "pt"
-            texto = ouvido.transcribe(audio, format="wav", language=idioma).text.strip()
-            if not texto or sem_acento(texto) in DESPEDIDAS:
-                self._dormir()
-                continue
-            console.print(f"Voce: {texto}", markup=False)
-            return texto
+        self._mostrar("ouvindo", "pode falar...")
+        bip()
+        console.print("Ouvindo... pode falar.")
+        audio = voice_io.record_until_silence()
+        if not tem_fala(audio, voice_io._SILENCE_THRESHOLD):
+            return ""
+        texto = transcrever(sessao, audio)
+        # Quem ja esta conversando pode repetir o nome: "Jarvis, e amanha?"
+        return pedido_apos_nome(texto) or texto
 
 
-def conversar(ajustes: Ajustes) -> int:
+def conversar(ajustes: Ajustes, pelo_nome: bool = True, com_barra: bool = True) -> int:
     import importlib
 
     # O nome `chat_cmd` tambem pode ser outro objeto no pacote; import_module
-    # garante o modulo, onde a conversa procura `read_voice_input`.
+    # garante o modulo, onde a conversa procura estas duas funcoes.
     chat_cmd = importlib.import_module("openjarvis.cli.chat_cmd")
-    if not hasattr(chat_cmd, "read_voice_input"):
+    if not (hasattr(chat_cmd, "read_voice_input") and hasattr(chat_cmd, "speak")):
         print("Esta versao do OpenJarvis mudou a conversa por voz; palmas.py precisa de ajuste.")
         return 1
-    chat_cmd.read_voice_input = EntradaPorPalmas(ajustes)
-    chat_cmd.chat.main(
-        args=["--voice", "--skip-runtime-panel"], prog_name="palmas", standalone_mode=False
-    )
+    try:
+        comandos = Comandos()
+    except ValueError as erro:
+        print(f"O arquivo rotinas.json tem um erro de escrita: {erro}")
+        return 1
+    barra = Barra() if com_barra else None
+    conversa = Conversa(ajustes, comandos, chat_cmd.speak, barra=barra, pelo_nome=pelo_nome)
+    chat_cmd.read_voice_input, chat_cmd.speak = conversa.ler, conversa.falar
+    try:
+        chat_cmd.chat.main(
+            args=["--voice", "--skip-runtime-panel"], prog_name="palmas", standalone_mode=False
+        )
+    finally:
+        if barra:
+            barra.fechar()
     return 0
 
 
-def testar(ajustes: Ajustes) -> int:
-    print("Teste do microfone. Bata duas palmas, fale, tussa, digite... (Ctrl+C sai)")
-    detector = DetectorPalmas(ajustes)
+def testar(ajustes: Ajustes, pelo_nome: bool = True) -> int:
+    sessao = None
+    if pelo_nome:
+        from openjarvis.cli._voice_chat import VoiceSession
+
+        sessao = VoiceSession()
+    print("Teste do microfone. Bata duas palmas, chame Jarvis, tussa... (Ctrl+C sai)")
+    detector, separador = DetectorPalmas(ajustes), SeparadorDeFala()
     try:
         for bloco in blocos_microfone():
             acordou = detector.processar(bloco)
@@ -303,18 +423,25 @@ def testar(ajustes: Ajustes) -> int:
                 )
             if acordou:
                 print("*** DUAS PALMAS: o Jarvis acordaria agora ***")
+            if sessao and (frase := separador.processar(bloco)) is not None:
+                texto = transcrever(sessao, em_wav(frase), "Jarvis")
+                print(f"  ouvi: {texto!r}")
+                if pedido_apos_nome(texto) is not None:
+                    print("*** CHAMOU PELO NOME: o Jarvis acordaria agora ***")
     except KeyboardInterrupt:
         print("\nFim do teste.")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Acorda o OpenJarvis com duas palmas.")
+    p = argparse.ArgumentParser(description="Acorda o OpenJarvis com duas palmas ou pelo nome.")
     p.add_argument("--testar", action="store_true", help="mostra o que o microfone ouve")
     p.add_argument(
         "--volume-minimo", type=float, default=Ajustes.nivel_minimo, metavar="N",
         help="volume minimo da palma, de 0 a 1 (padrao: %(default)s; menor = mais sensivel)",
     )
+    p.add_argument("--sem-nome", action="store_true", help="acorda so com palmas")
+    p.add_argument("--sem-barra", action="store_true", help="nao mostra a barra na tela")
     args = p.parse_args(argv)
     ajustes = Ajustes(nivel_minimo=args.volume_minimo)
     try:
@@ -322,7 +449,9 @@ def main(argv: list[str] | None = None) -> int:
     except (ImportError, OSError) as erro:
         print(f"Sem acesso ao audio ({erro}). Rode com o Python do OpenJarvis; veja o README.")
         return 1
-    return testar(ajustes) if args.testar else conversar(ajustes)
+    if args.testar:
+        return testar(ajustes, not args.sem_nome)
+    return conversar(ajustes, not args.sem_nome, not args.sem_barra)
 
 
 if __name__ == "__main__":
