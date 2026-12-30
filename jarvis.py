@@ -17,8 +17,13 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+import ia
+
 DADOS = Path(__file__).with_name("dados.json")
 MODOS = ("normal", "estudos", "negocios", "hacker", "treino")
+# Unicos comandos que a IA pode usar (senha fica fora: nao deve ir para a internet)
+COMANDOS_IA = ("tarefas", "adiciona tarefa:", "concluir tarefa ", "memoria", "lembra que ",
+               "metas", "meta ", "modo ", "sub-rede ")
 
 
 def sem_acento(texto: str) -> str:
@@ -69,7 +74,8 @@ def cesar(texto: str, deslocamento: int = 3) -> str:
 
 # ---------- cerebro ----------
 
-def responder(comando: str, dados: dict) -> str:
+def comando_fixo(comando: str, dados: dict) -> str | None:
+    """Responde sem IA. Devolve None quando nao conhece o comando."""
     cmd = sem_acento(comando)
     agora = datetime.now()
 
@@ -155,11 +161,37 @@ def responder(comando: str, dados: dict) -> str:
             "Comandos: que horas sao | data | modo hacker | adiciona tarefa: X | "
             "tarefas | concluir tarefa 1 | lembra que X | memoria | "
             "meta 500 primeiros reais | metas | sub-rede 192.168.0.22 | "
-            "senha | base64 texto | cesar texto | sair"
+            "senha | base64 texto | cesar texto | sair\n"
+            "Com a IA ligada, pode perguntar qualquer outra coisa."
         )
-    if any(p in cmd for p in ("oi", "ola", "e ai")):
+    if cmd.rstrip("!?., ") in {"oi", "ola", "e ai", "oi jarvis", "ola jarvis", "e ai jarvis"}:
         return f"Ola, Joao. Modo {dados.get('modo', 'normal')} ativo. Digita 'ajuda'."
-    return "Ainda nao sei isso, Joao. Digita 'ajuda' pra ver o que eu ja faco."
+    return None
+
+
+def executar_para_ia(comando: str, dados: dict) -> str:
+    if not sem_acento(comando).startswith(COMANDOS_IA):
+        return "Comando nao permitido."
+    return comando_fixo(comando, dados) or "Comando desconhecido."
+
+
+def responder(comando: str, dados: dict, historico: list | None = None) -> str:
+    resposta = comando_fixo(comando, dados)
+    if resposta is not None:
+        return resposta
+    chave = ia.ler_chave()
+    if not chave:
+        return (
+            "Ainda nao sei isso, Joao. Digita 'ajuda' pra ver o que eu ja faco, "
+            "ou liga a IA (passo a passo no README)."
+        )
+    try:
+        return ia.perguntar(
+            comando, dados, historico if historico is not None else [],
+            lambda pedido: executar_para_ia(pedido, dados), chave,
+        )
+    except ia.ErroIA as erro:
+        return str(erro)
 
 
 def main(argv: list[str]) -> int:
@@ -167,14 +199,16 @@ def main(argv: list[str]) -> int:
     if argv:
         print(responder(" ".join(argv), dados))
         return 0
-    print("Jarvis online. Digita 'ajuda' ou 'sair'.")
+    historico: list = []
+    estado = "ligada" if ia.ler_chave() else "desligada"
+    print(f"Jarvis online (IA {estado}). Digita 'ajuda' ou 'sair'.")
     while True:
         try:
             comando = input("Joao > ")
         except (EOFError, KeyboardInterrupt):
             print("\nAte logo, Joao.")
             return 0
-        resposta = responder(comando, dados)
+        resposta = responder(comando, dados, historico)
         if resposta == "__SAIR__":
             print("Ate logo, Joao.")
             return 0

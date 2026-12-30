@@ -30,6 +30,21 @@ python jarvis.py "sub-rede 192.168.0.22"
 
 Tarefas, metas e memoria ficam salvas em `dados.json` (criado ao usar, fora do Git).
 
+## Ligar a IA (gratis)
+
+1. Cria uma chave em https://aistudio.google.com/apikey
+2. Salva a chave num arquivo `chave_gemini.txt`, na mesma pasta do `jarvis.py`
+   (ou na variavel de ambiente `GEMINI_API_KEY`)
+3. Roda `python jarvis.py` e conversa: `me ajuda a organizar meu dia`
+
+A IA tambem usa tarefas, metas, memoria, modo e sub-rede: `anota que preciso
+estudar redes amanha`. Sem chave, os comandos fixos continuam funcionando.
+
+- O arquivo da chave fica fora do Git. Nunca compartilhe a chave.
+- Com a IA ligada, suas perguntas, a memoria e os dados que ela consultar vao
+  para o Google. Nao guarde senhas na memoria.
+- O modelo padrao e `gemini-flash-latest`; para trocar, use `GEMINI_MODELO`.
+
 ## Testes
 
 ```bash
