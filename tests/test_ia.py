@@ -51,6 +51,7 @@ class TestIA(unittest.TestCase):
         self.addCleanup(servidor.shutdown)
         for p in (
             mock.patch.object(ia, "URL", f"http://127.0.0.1:{servidor.server_port}"),
+            mock.patch.object(ia, "ARQUIVO_CHAVE", Path("nao-existe")),
             mock.patch.object(jarvis, "salvar", lambda dados: None),
             mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "teste", "no_proxy": "127.0.0.1"}),
         ):

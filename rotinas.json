@@ -1,0 +1,30 @@
+{
+  "cidade": "",
+  "noticias": "https://g1.globo.com/rss/g1/",
+  "programas": {
+    "spotify": "spotify:",
+    "youtube": "https://www.youtube.com",
+    "whatsapp": "https://web.whatsapp.com",
+    "google": "https://www.google.com",
+    "gmail": "https://mail.google.com",
+    "github": "https://github.com",
+    "calculadora": "calc.exe",
+    "bloco de notas": "notepad.exe",
+    "arquivos": "explorer.exe",
+    "configurações": "ms-settings:"
+  },
+  "rotinas": {
+    "bom dia": {
+      "horario": "",
+      "passos": ["falar: Bom dia, João!", "data", "clima", "notícias", "tarefas", "abrir spotify"]
+    },
+    "modo estudos": {
+      "horario": "",
+      "passos": ["falar: Modo estudos ligado.", "tarefas", "abrir spotify"]
+    },
+    "boa noite": {
+      "horario": "",
+      "passos": ["tarefas", "falar: Boa noite, João. Até amanhã."]
+    }
+  }
+}

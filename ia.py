@@ -37,11 +37,11 @@ class ErroIA(Exception):
 
 
 def ler_chave() -> str:
-    chave = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    if not chave and ARQUIVO_CHAVE.exists():
+    # O arquivo vem primeiro: a variavel de ambiente pode ser de outro programa
+    if ARQUIVO_CHAVE.exists():
         # utf-8-sig: o Bloco de Notas pode gravar um BOM no inicio
-        chave = ARQUIVO_CHAVE.read_text(encoding="utf-8-sig").strip()
-    return chave
+        return ARQUIVO_CHAVE.read_text(encoding="utf-8-sig").strip()
+    return os.environ.get("ANTHROPIC_API_KEY", "").strip()
 
 
 def _chamar(sistema: str, mensagens: list, chave: str) -> dict:
