@@ -1,3 +1,5 @@
 dados.json
 __pycache__/
 *.pyc
+chave_gemini.txt
+chave_claude.txt
