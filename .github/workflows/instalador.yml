@@ -1,0 +1,27 @@
+name: Instalador no Windows
+on:
+  push:
+    paths: ["instalador/**", "tests/**", ".github/workflows/instalador.yml"]
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: python -m unittest discover -s tests
+  instalar:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - name: Instala, abre, quebra, conserta e testa a voz
+        shell: cmd
+        run: |
+          call instalador\Instalar-Jarvis.bat --sem-janela --iniciar-com-windows || exit /b 1
+          python tests\windows_completo.py

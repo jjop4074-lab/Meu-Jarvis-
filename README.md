@@ -35,3 +35,14 @@ Tarefas, metas e memoria ficam salvas em `dados.json` (criado ao usar, fora do G
 ```bash
 python -m unittest discover -s tests
 ```
+
+## Instalador do Jarvis Mark-LVIII (Windows)
+
+A pasta `instalador/` instala o [Mark-LVIII](https://github.com/FatihMakes/Mark-LVIII),
+de FatihMakes (licença CC BY-NC 4.0, sem uso comercial), e acrescenta, sem alterar o código dele:
+
+- **Autorreparo:** conserta arquivos, pacotes e configurações, e reabre o app se ele cair.
+- **Segundo plano:** fechar a janela deixa o Jarvis perto do relógio.
+- **Cérebro da NVIDIA:** com voz em português rodando no próprio PC.
+
+Abra `instalador/Instalar-Jarvis.bat`. Os registros ficam em `%USERPROFILE%\.jarvis-mark`.
