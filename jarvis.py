@@ -17,7 +17,10 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+import cerebro
+
 DADOS = Path(__file__).with_name("dados.json")
+CEREBRO = cerebro.Cerebro(avisar=lambda texto: print(f"Jarvis > {texto}"))
 MODOS = ("normal", "estudos", "negocios", "hacker", "treino")
 
 
@@ -157,8 +160,11 @@ def responder(comando: str, dados: dict) -> str:
             "meta 500 primeiros reais | metas | sub-rede 192.168.0.22 | "
             "senha | base64 texto | cesar texto | sair"
         )
-    if any(p in cmd for p in ("oi", "ola", "e ai")):
+    # So saudacao pura: "oi" tambem aparece dentro de "depois", e "ola" dentro de "escola".
+    if cmd.strip(" ,.!?") in {"oi", "ola", "e ai", "oi jarvis", "ola jarvis", "e ai jarvis"}:
         return f"Ola, Joao. Modo {dados.get('modo', 'normal')} ativo. Digita 'ajuda'."
+    if cerebro.disponivel():
+        return CEREBRO.conversar(comando)
     return "Ainda nao sei isso, Joao. Digita 'ajuda' pra ver o que eu ja faco."
 
 

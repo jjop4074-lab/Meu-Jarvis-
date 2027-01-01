@@ -30,6 +30,12 @@ python jarvis.py "sub-rede 192.168.0.22"
 
 Tarefas, metas e memoria ficam salvas em `dados.json` (criado ao usar, fora do Git).
 
+## Cerebro (NVIDIA)
+
+O que nao for comando local vai para o `cerebro.py`, que escolhe entre um modelo rapido e
+um forte. A chave fica so na variavel de ambiente `NVIDIA_API_KEY`; sem ela, os comandos
+locais continuam funcionando. Para conferir os dois modelos: `python testar_cerebro.py`.
+
 ## Testes
 
 ```bash
