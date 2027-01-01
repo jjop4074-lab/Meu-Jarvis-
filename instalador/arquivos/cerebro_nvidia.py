@@ -14,10 +14,10 @@ ENDERECO = os.environ.get("JARVIS_NVIDIA_URL") or "https://integrate.api.nvidia.
 LLM = "openai_compat@custom"
 VOZ = "pt_BR-faber-medium"
 # Ordem de preferência. O catálogo muda: só entra quem existe hoje e passa no teste.
-PREFERIDOS = ("nvidia/nemotron-3.5-lightning-30b",
+PREFERIDOS = ("nvidia/nemotron-3.5-lightning-30b-a3b",
               "nvidia/nemotron-3-super-120b-a12b", "openai/gpt-oss-120b",
               "meta/llama-3.3-70b-instruct", "nvidia/nemotron-3-nano-30b-a3b",
-              "openai/gpt-oss-20b", "meta/llama-3.1-70b-instruct",
+              "openai/gpt-oss-20b", "nvidia/nemotron-3.5-bolt-e4b", "meta/llama-3.1-70b-instruct",
               "meta/llama-3.1-8b-instruct")
 
 

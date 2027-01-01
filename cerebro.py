@@ -21,7 +21,9 @@ from collections import deque
 from datetime import datetime
 
 URL = "https://integrate.api.nvidia.com/v1/chat/completions"
-RAPIDO = "nvidia/nemotron-3.5-lightning-30b"
+RAPIDO = "nvidia/nemotron-3.5-bolt-e4b"
+# Para voltar ao Lightning, maior que o Bolt, troque a linha acima por esta:
+# RAPIDO = "nvidia/nemotron-3.5-lightning-30b-a3b"
 FORTE = "nvidia/nemotron-3-ultra-550b-a55b"
 
 PRAZO = {RAPIDO: 20, FORTE: 20}          # segundos, do pedido ate a resposta inteira
