@@ -99,6 +99,25 @@ print(str(asyncio.run(ouvido.transcribe(pcm, 16000))).encode('ascii', 'replace')
 confere("fala e escuta em portugues", "calculadora" in r.stdout.lower(),
         r.stdout.strip() + r.stderr[-800:])
 
+r = subprocess.run([str(PY), "-c", """
+import sys, os
+sys.path[:0] = sys.argv[1:3]
+os.chdir(sys.argv[2])
+import portugues
+portugues.aplicar()
+from providers import engine_pipeline
+from PyQt6.QtWidgets import QApplication, QPushButton
+app = QApplication([])
+from main import format_memory_for_prompt
+assert engine_pipeline._speakable('**Oi**, tudo bem?') == 'Oi, tudo bem?'
+assert QPushButton('INTERRUPT').text() == 'PARAR'
+assert 'portugues do Brasil' in format_memory_for_prompt({})
+print('TUDO CERTO')
+""", str(reparar.CASA / "programa"), str(APP)], capture_output=True, text=True,
+    env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONUTF8": "1"})
+confere("tela em portugues e fala sem asteriscos",
+        "TUDO CERTO" in r.stdout and "[portugues]" not in r.stdout, r.stdout[-500:] + r.stderr[-1500:])
+
 abrir_pelo_atalho("Desktop", "Jarvis")
 time.sleep(40)
 confere("abre pelo atalho e continua aberto", bool(app_rodando()) and "caiu" not in log())

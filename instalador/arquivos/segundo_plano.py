@@ -9,6 +9,7 @@ import sys
 import traceback
 from pathlib import Path
 
+import portugues
 from reparar import CASA, QUEDA, travar
 
 
@@ -24,6 +25,7 @@ def main() -> None:
     sys.path[0] = str(pasta)
     sys.argv = [str(pasta / "main.py")]
 
+    portugues.aplicar()
     import ui
     from PyQt6.QtCore import QTimer
     from PyQt6.QtGui import QAction, QIcon

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import queue
@@ -108,13 +109,24 @@ def passo_ambiente(o: Opcoes, log) -> None:
 
 def passo_autorreparo(o: Opcoes, log) -> None:
     PROGRAMA.mkdir(parents=True, exist_ok=True)
-    for nome in ("reparar.py", "segundo_plano.py", "cerebro_nvidia.py"):
+    for nome in ("reparar.py", "segundo_plano.py", "cerebro_nvidia.py", "portugues.py",
+                 "portugues.txt"):
         shutil.copy2(AQUI / nome, PROGRAMA / nome)
     shutil.copy2(AQUI / "plugin_autorreparo.py", o.pasta / "plugins" / "autorreparo.py")
     log("Autorreparo e segundo plano instalados.")
 
 
+def tem_cerebro(pasta: Path) -> bool:
+    try:
+        d = json.loads((pasta / "config" / "api_keys.json").read_text(encoding="utf-8"))
+        return bool(d.get("gemini_api_key") or (d.get("providers") or {}).get("pipeline"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def passo_cerebro(o: Opcoes, log) -> None:
+    if not o.chave and tem_cerebro(o.pasta):
+        return log("Mantive o cérebro que já estava configurado.")
     if not o.chave:
         return log("Sem chave da NVIDIA: o Jarvis vai pedir a configuração ao abrir.")
     py = reparar.python_do_app(o.pasta)
@@ -263,7 +275,7 @@ def janela() -> None:
 
     rotulo(corpo, "Chave da NVIDIA, o cérebro do Jarvis (começa com nvapi-)")
     linha, chave = campo(show="\u2022")
-    rotulo(corpo, "Crie em build.nvidia.com. Ela fica salva só neste computador.",
+    rotulo(corpo, "Crie em build.nvidia.com. Para atualizar, deixe vazio e mantenha a atual.",
            fonte=("Segoe UI", 8))
 
     v_atalho, v_iniciar = tk.BooleanVar(value=True), tk.BooleanVar(value=False)
@@ -312,7 +324,7 @@ def janela() -> None:
             return raiz.destroy()
         o = Opcoes(Path(pasta.get().strip()).expanduser().resolve(), chave.get().strip(),
                    v_atalho.get(), v_iniciar.get())
-        if not o.chave and not messagebox.askyesno(
+        if not o.chave and not tem_cerebro(o.pasta) and not messagebox.askyesno(
                 "Sem chave", "Instalar sem a chave da NVIDIA? O Jarvis só conversa depois "
                 "que você configurar um cérebro.", parent=raiz):
             return
