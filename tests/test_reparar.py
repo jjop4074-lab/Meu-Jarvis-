@@ -78,6 +78,11 @@ class TestReparar(unittest.TestCase):
         self.assertEqual(m.call_count, 3)
         aviso.assert_called_once()
 
+    def test_encerrado_a_forca_nao_reabre_mesmo_com_erro_antigo(self):
+        with mock.patch.object(reparar, "abrir_app", return_value=(1, "Traceback\nE: x")) as m:
+            self.assertEqual(reparar.vigiar(self.app), 0)
+        m.assert_called_once()
+
     def test_segunda_abertura_so_mostra_a_janela(self):
         trava = reparar.travar("vigia.trava")
         self.addCleanup(trava.close)

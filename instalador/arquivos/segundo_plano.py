@@ -6,9 +6,10 @@ clique com o botão direito no ícone e escolha "Encerrar Jarvis".
 import os
 import runpy
 import sys
+import traceback
 from pathlib import Path
 
-from reparar import CASA, travar
+from reparar import CASA, QUEDA, travar
 
 
 def main() -> None:
@@ -94,4 +95,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        # Codigo proprio: o app tambem registra erros que ele mesmo contorna, entao ver
+        # um erro no texto nao basta para saber se ele caiu ou foi encerrado.
+        traceback.print_exc()
+        sys.stderr.flush()
+        os._exit(QUEDA)

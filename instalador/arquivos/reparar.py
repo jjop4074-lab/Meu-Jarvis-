@@ -31,7 +31,9 @@ DADOS = ("config/api_keys.json", "memory/long_term.json", "memory/routines.json"
 MAX_QUEDAS = 3
 SEM_JANELA = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {}
 # Encerrado de propósito: Gerenciador de Tarefas, Ctrl+C, fim da sessão do Windows.
-ENCERRADO = {-15, -9, -2, 0xC000013A, 0x40010004}
+# O 1 e do Gerenciador de Tarefas; uma queda por erro do Python sai com QUEDA.
+ENCERRADO = {0, 1, -15, -9, -2, 0xC000013A, 0x40010004}
+QUEDA = 70
 
 
 @dataclass
@@ -438,8 +440,7 @@ def vigiar(pasta: Path, oculto: bool = False) -> int:
                 codigo, erro = abrir_app(pasta, oculto)
             except OSError as e:
                 codigo, erro = 99, f"Traceback: {e}"
-            deu_erro = "Traceback" in erro or "Fatal Python error" in erro
-            if codigo == 0 or codigo in ENCERRADO or (codigo == 1 and not deu_erro):
+            if codigo in ENCERRADO:
                 copiar_dados(pasta)
                 return 0
             quedas = 1 if time.monotonic() - inicio > 600 else quedas + 1
