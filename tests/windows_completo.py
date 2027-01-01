@@ -58,7 +58,8 @@ def encerrar():
 
 
 def log():
-    return (reparar.CASA / "reparos.log").read_text(encoding="utf-8")
+    arq = reparar.CASA / "reparos.log"      # so existe depois do primeiro problema
+    return arq.read_text(encoding="utf-8") if arq.exists() else ""
 
 
 def confere(nome, ok, extra=""):

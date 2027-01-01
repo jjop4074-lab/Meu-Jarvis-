@@ -119,7 +119,7 @@ def passo_cerebro(o: Opcoes, log) -> None:
         return log("Sem chave da NVIDIA: o Jarvis vai pedir a configuração ao abrir.")
     py = reparar.python_do_app(o.pasta)
     precisa([py, "-m", "pip", "install", "--disable-pip-version-check",
-             "faster-whisper", "piper-tts"], log, "Falha ao instalar a voz.")
+             "faster-whisper<2", "piper-tts<2"], log, "Falha ao instalar a voz.")
     precisa([py, PROGRAMA / "cerebro_nvidia.py", o.pasta], log,
             "O cérebro NVIDIA não foi ligado. Confira a chave e clique em INSTALAR de novo.",
             entrada=o.chave)
