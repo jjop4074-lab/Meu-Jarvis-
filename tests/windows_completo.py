@@ -84,13 +84,16 @@ import sys, asyncio, numpy as np, wave, io
 sys.path.insert(0, sys.argv[1])
 from piper import PiperVoice
 from providers.tts_piper import _VOICE_DIR
-from faster_whisper import WhisperModel
+from providers.stt_whisper import WhisperSTT
 v = PiperVoice.load(next(_VOICE_DIR.glob('pt_BR*.onnx')))
 b = io.BytesIO()
 with wave.open(b, 'wb') as w: v.synthesize_wav('Bom dia, abra a calculadora por favor.', w)
 b.seek(0)
-t, _ = WhisperModel('small', device='cpu', compute_type='int8').transcribe(b, language='pt')
-print(' '.join(s.text for s in t).encode('ascii', 'replace').decode())
+with wave.open(b) as w: taxa, som = w.getframerate(), np.frombuffer(w.readframes(w.getnframes()), np.int16)
+n = int(len(som) * 16000 / taxa)
+pcm = np.interp(np.arange(n) * taxa / 16000, np.arange(len(som)), som).astype(np.int16).tobytes()
+ouvido = WhisperSTT({'backend': 'local', 'model': 'small', 'language': 'pt'})
+print(str(asyncio.run(ouvido.transcribe(pcm, 16000))).encode('ascii', 'replace').decode())
 """, str(APP)], capture_output=True, text=True)
 confere("fala e escuta em portugues", "calculadora" in r.stdout.lower(),
         r.stdout.strip() + r.stderr[-800:])
